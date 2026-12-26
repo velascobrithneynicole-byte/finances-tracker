@@ -8,6 +8,11 @@
   <link rel="stylesheet" href="style.css" />
   <link rel="manifest" href="manifest.json" />
 <meta name="theme-color" content="#6e5cc2" />
+  <script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js');
+  }
+</script>
 </head>
 <body class="min-h-screen antialiased selection:bg-[#dcd6f7] selection:text-[#2e2a3b]">
 
