@@ -7,14 +7,14 @@
   "theme_color": "#6e5cc2",
   "icons": [
     {
-      "src": "https://velascobrithneynicole-byte.github.io/finances-tracker/icon.jpg",
+      "src": "https://velascobrithneynicole-byte.github.io/finances-tracker/icon.png",
       "sizes": "192x192",
-      "type": "image/jpeg"
+      "type": "image/png"
     },
     {
-      "src": "https://velascobrithneynicole-byte.github.io/finances-tracker/icon.jpg",
+      "src": "https://velascobrithneynicole-byte.github.io/finances-tracker/icon.png",
       "sizes": "512x512",
-      "type": "image/jpeg"
+      "type": "image/png"
     }
   ]
 }
