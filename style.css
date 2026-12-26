@@ -1,0 +1,82 @@
+:root {
+  --bg-page: #f6f4fc;
+  --card-bg: #ffffff;
+  --header-bg: rgba(246, 244, 252, 0.88);
+  --nav-bg: rgba(255, 255, 255, 0.92);
+  --surface-soft: #f3effc;
+  --border-soft: #e6dff5;
+  --text-main: #282338;
+  --text-muted: #6e6685;
+}
+
+body.theme-dark {
+  --bg-page: #181622;
+  --card-bg: #232032;
+  --header-bg: rgba(24, 22, 34, 0.9);
+  --nav-bg: rgba(35, 32, 50, 0.94);
+  --surface-soft: #2d2940;
+  --border-soft: #3b3554;
+  --text-main: #f3effc;
+  --text-muted: #b2a9cc;
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--text-main);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.nav-btn {
+  color: var(--text-muted);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.nav-btn.active {
+  background-color: #efeaf9;
+  color: #5e4fa2;
+}
+
+body.theme-dark .nav-btn.active {
+  background-color: #3a325c;
+  color: #e4dcff;
+}
+
+body.theme-dark .stat-card-spent,
+body.theme-dark .stat-card-budget {
+  background-color: #2c2740;
+  border-color: #423a61;
+}
+
+body.theme-dark .stat-card-remaining {
+  background-color: #1c362c;
+  border-color: #2b5947;
+}
+
+body.theme-dark .stat-card-spent div,
+body.theme-dark .stat-card-budget div {
+  color: #f3effc;
+}
+
+body.theme-dark .stat-card-remaining div {
+  color: #8ef0c2;
+}
+
+body.theme-dark .logout-btn {
+  background-color: #3a2028;
+  border-color: #5f2f3d;
+  color: #fda4af;
+}
+
+.progress-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 9999px;
+  background-color: var(--surface-soft);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 0.25s ease;
+}

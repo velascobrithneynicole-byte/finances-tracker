@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Finances Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="min-h-screen antialiased selection:bg-[#dcd6f7] selection:text-[#2e2a3b]">
+
+  <!-- FIRST-TIME LOGIN OVERLAY -->
+  <div id="loginScreen" class="fixed inset-0 z-50 hidden flex-col items-center justify-center px-5 bg-[var(--bg-page)]">
+    <div class="w-full max-w-sm rounded-3xl p-6 border border-[var(--border-soft)] bg-[var(--card-bg)] shadow-lg space-y-5">
+      <div class="flex flex-col items-center text-center gap-2">
+        <div class="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border border-[var(--border-soft)] bg-gradient-to-br from-[#e7e2fb] via-[#fde8ee] to-[#dff5ec]">
+          <svg class="w-7 h-7 text-[#5f5299]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 17l6-6 4 4 8-8" />
+            <path d="M17 7h4v4" />
+          </svg>
+        </div>
+        <h1 class="text-xl font-extrabold tracking-tight">Finances Tracker</h1>
+        <p class="text-xs text-[var(--text-muted)]">Sign in with your Gmail and password to sync your budgets and expenses.</p>
+      </div>
+
+      <div class="space-y-3">
+        <div>
+          <label for="loginEmailInput" class="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] mb-1">Gmail Address</label>
+          <input id="loginEmailInput" type="email" autocomplete="email" placeholder="you@gmail.com" class="w-full rounded-2xl px-4 py-3 text-sm font-semibold border border-[var(--border-soft)] bg-[var(--surface-soft)] text-[var(--text-main)] focus:outline-none focus:ring-2 focus:ring-[#b8a9f0]" />
+        </div>
+        <div>
+          <label for="loginPasswordInput" class="block text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)] mb-1">Password</label>
+          <input id="loginPasswordInput" type="password" autocomplete="current-password" placeholder="Enter your password" class="w-full rounded-2xl px-4 py-3 text-sm font-semibold border border-[var(--border-soft)] bg-[var(--surface-soft)] text-[var(--text-main)] focus:outline-none focus:ring-2 focus:ring-[#b8a9f0]" />
+        </div>
+        <p id="loginErrorMsg" class="hidden text-xs font-bold text-rose-500 text-center"></p>
+      </div>
+
+      <button id="loginSubmitBtn" type="button" class="w-full py-3 rounded-2xl text-sm font-extrabold bg-[#6e5cc2] text-white hover:bg-[#5c4ab0] transition shadow-sm">
+        Log In
+      </button>
+    </div>
+  </div>
+
+  <!-- NAME SETUP OVERLAY (shown right after first login) -->
+  <div id="nameSetupScreen" class="fixed inset-0 z-50 hidden flex-col items-center justify-center px-5 bg-[var(--bg-page)]">
+    <div class="w-full max-w-sm rounded-3xl p-6 border border-[var(--border-soft)] bg-[var(--card-bg)] shadow-lg space-y-5">
+      <div class="text-center space-y-1.5">
+        <div class="text-3xl">👋</div>
+        <h2 class="text-xl font-extrabold tracking-tight">Welcome!</h2>
+        <p class="text-xs text-[var(--text-muted)]">What name would you like to be called in your app?</p>
+      </div>
+
+      <div>
+        <input id="setupDisplayNameInput" type="text" placeholder="e.g., Alex" class="w-full rounded-2xl px-4 py-3 text-sm font-bold text-center border border-[var(--border-soft)] bg-[var(--surface-soft)] text-[var(--text-main)] focus:outline-none focus:ring-2 focus:ring-[#b8a9f0]" />
+        <p id="nameErrorMsg" class="hidden text-xs font-bold text-rose-500 text-center mt-1.5"></p>
+      </div>
+
+      <button id="saveDisplayNameBtn" type="button" class="w-full py-3 rounded-2xl text-sm font-extrabold bg-[#6e5cc2] text-white hover:bg-[#5c4ab0] transition shadow-sm">
+        Continue to App
+      </button>
+    </div>
+  </div>
+
+  <!-- MAIN APP -->
+  <div id="app" class="mx-auto max-w-md min-h-screen flex flex-col relative pb-24">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 px-4 pt-4 pb-3 backdrop-blur-md border-b border-[var(--border-soft)] bg-[var(--header-bg)]">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-sm border border-[var(--border-soft)] bg-gradient-to-br from-[#e7e2fb] via-[#fde8ee] to-[#dff5ec]">
+            <svg class="w-6 h-6 text-[#5f5299]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 17l6-6 4 4 8-8" />
+              <path d="M17 7h4v4" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-[17px] font-extrabold tracking-tight leading-tight truncate">Finances Tracker</h1>
+            <div class="flex items-center gap-1.5 mt-0.5">
+              <span id="syncDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              <span id="syncStatusText" class="text-[11px] font-semibold text-[var(--text-muted)] truncate">Cloud Synced</span>
+            </div>
+          </div>
+        </div>
+        <div id="headerUtilizationBadge" class="px-3 py-1.5 rounded-2xl text-xs font-extrabold bg-[#efeaf9] text-[#5e4fa2] border border-[#ddd4f5] shrink-0">
+          0%
+        </div>
+      </div>
+
+      <!-- Month Selector Strip (shown ONLY on Home and Charts) -->
+      <div id="monthSelectorStrip" class="mt-3 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="text-[11px] font-extrabold tracking-wider uppercase text-[var(--text-muted)]">Month:</span>
+          <div class="relative">
+            <select id="monthSelect" class="appearance-none rounded-xl px-3.5 py-1.5 pr-8 text-xs font-bold border border-[var(--border-soft)] bg-[var(--card-bg)] text-[var(--text-main)] focus:outline-none focus:ring-2 focus:ring-[#b8a9f0]">
+            </select>
+            <svg class="w-3.5 h-3.5 text-[#7c6fb0] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" viewBox="0 0 20 20" fill="currentColor">
+              <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
+            </svg>
+          </div>
+        </div>
+        <span id="monthModePill" class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#e5f7ee] text-[#1f7a53]">
+          Current Month · Editable
+        </span>
+      </div>
+    </header>
+
+    <!-- Main View Container -->
+    <main class="flex-1 px-4 pt-4 space-y-4">
+      <!-- TAB 1: HOME -->
+      <section id="view-home" class="space-y-4">
+        <div class="rounded-3xl p-4 border border-[var(--border-soft)] bg-[var(--card-bg)] shadow-sm space-y-3.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span id="overviewBadge" class="inline-block px-2.5 py-1 rounded-lg text-[10px] font-extrabold tracking-wider uppercase bg-[#efeaf9] text-[#6656ad]">
+                DECEMBER OVERVIEW
+              </span>
+              <h2 class="text-xl font-extrabold tracking-tight mt-1.5 leading-snug">Monthly Budget<br/>Summary</h2>
+            </div>
+            <button id="goToBudgetBtn" type="button" class="px-3.5 py-2 rounded-2xl text-xs font-extrabold bg-[#efeaf9] text-[#5e4fa2] hover:bg-[#e4dcf7] transition shrink-0">
+              Edit<br/>Budgets
+            </button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <div class="min-w-0 rounded-2xl px-2 py-2.5 border border-[#ebe5fa] bg-[#f7f4fd] stat-card-spent">
+              <div class="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wide text-[#76699e] leading-tight truncate">Total Spent</div>
+              <div id="homeTotalSpent" class="text-[12px] sm:text-sm font-extrabold tracking-tight mt-1 text-[#2e2a3b] whitespace-nowrap overflow-hidden text-ellipsis">₱0</div>
+            </div>
+            <div class="min-w-0 rounded-2xl px-2 py-2.5 border border-[#e6e1f7] bg-[#f5f2fc] stat-card-budget">
+              <div class="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wide text-[#6b5ca5] leading-tight truncate">Budget</div>
+              <div id="homeTotalBudget" class="text-[12px] sm:text-sm font-extrabold tracking-tight mt-1 text-[#2e2a3b] whitespace-nowrap overflow-hidden text-ellipsis">₱0</div>
+            </div>
+            <div class="min-w-0 rounded-2xl px-2 py-2.5 border border-[#d4f2e4] bg-[#e9f9f1] stat-card-remaining">
+              <div class="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wide text-[#1f7a53] leading-tight truncate">Remaining</div>
+              <div id="homeRemaining" class="text-[12px] sm:text-sm font-extrabold tracking-tight mt-1 text-[#176946] whitespace-nowrap overflow-hidden text-ellipsis">₱0</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Monthly Categories -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-[15px] font-extrabold tracking-tight">Monthly Categories</h3>
+            <span id="monthlyCategoryTotalsPill" class="px-3 py-1 rounded-full text-[11px] font-extrabold bg-[#efeaf9] text-[#6656ad]">
+              ₱0 / ₱0
+            </span>
+          </div>
+          <div id="monthlyCategoriesGrid" class="grid grid-cols-2 gap-3"></div>
+        </div>
+
+        <!-- Weekly Sub-categories -->
+        <div id="weeklySection" class="rounded-3xl p-4 border border-[var(--border-soft)] bg-[var(--card-bg)] shadow-sm space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h3 class="text-[15px] font-extrabold tracking-tight">Weekly Allowance Breakdown</h3>
+              <p id="weeklySummarySub" class="text-xs text-[var(--text-muted)]">Tap any sub-category to log an expense</p>
+            </div>
+            <button id="toggleWeeklyBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#efeaf9] text-[#5e4fa2]">
+              Hide
+            </button>
+          </div>
+          <div id="weeklySubGrid" class="grid grid-cols-2 gap-2.5"></div>
+        </div>
+
+        <!-- Expense Ledger -->
+        <div class="rounded-3xl p-4 border border-[var(--border-soft)] bg-[var(--card-bg)] shadow-sm space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-[15px] font-extrabold tracking-tight">Recent Expenses</h3>
+            <select id="ledgerFilterSelect" class="rounded-xl px-2.5 py-1 text-xs font-bold border border-[var(--border-soft)] bg-[var(--surface-soft)] text-[var(--text-main)]">
+              <option value="ALL">All Categories</option>
+            </select>
+          </div>
+          <div id="expenseLedgerList" class="space-y-2"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: CHARTS -->
+      <section id="view-charts" class="hidden space-y-4">
+        <div class="rounded-3xl p-4 border border-[var(--border-soft)] bg-[var(--card-bg)] shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <span class="text-[10px] font-extrabold uppercase tracking-wider text-[#1f7a53] bg-[#e5f7ee] px-2.5 py-1 rounded-lg">Rollover Tracker</span>
+              <h2 class="text-lg font-extrabold mt-1.5">E-Wallet (Excess Balance)</h2>
+            </div>
+            <div id="ewalletTotalBadge" class="text-base font-extrabold text-[#176946] bg-[#e9f9f1] px-3 py-1.5 rounded-2xl">₱0</div>
+          </div>
+          <p class="text-xs text-[var(--text-muted)]">Tracks unspent budget carried forward across months in your tracker.</p>
+          <div id="ewalletBreakdownList" class="space-y-1.5"></div>
+        </div>
+
+        <div class="rounded-3xl p-4 border border-[var(--border-soft)] bg-[var(--card-bg)] shadow-sm space-y-3">
+          <h3 class="text-[15px] font-extrabold">Spending Distribution</h3>
+          <div class="flex flex-col items-center justify-center py-2">
+            <svg id="donutChartSvg" viewBox="0 0 200 200" class="w-48 h-48"></svg>
+            <div id="donutLegend" class="mt-3 flex flex-wrap justify-center gap-2 text-xs"></div>
+          </div>
+        </div>
+
+        <div class="rounded-3xl p-4 border border-[var(--border-soft)] bg-[var(--card-bg)] shadow-sm space-y-3">
+          <h3 class="text-[15px] font-extrabold">Category Utilization</h3>
+          <div id="utilizationBarsList" class="space-y-3"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: BUDGET (Current Month Only) -->
+      <section id="view-budget" class="hidden space-y-4">
+        <div class="rounded-3xl p-4 border border-[var(--border-soft)] bg-[var(--card-bg)] shadow-sm space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-lg font-extrabold">Set Total Monthly Budget (₱)</h2>
+              <p class="text-xs text-[var(--text-muted)]">Editing current month: <span id="budgetMonthLabel" class="font-bold text-[#6e5cc2]">December</span></p>
+            </div>
+            <span id="budgetAllocatedSummary" class="text-xs font-extrabold px-2.5 py-1 rounded-xl bg-[#efeaf9] text-[#5e4fa2]">₱0</span>
+          </div>
+          <input
+            id="totalMonthlyBudgetInput"
+            type="number"
+            inputmode="decimal"
+            min="0"
+            step="any"
+            placeholder="0"
+            class="w-full rounded-2xl px-4 py-3 text-base font-bold border border-[var(--border-soft)] bg-[var(--surface-soft)] text-[var(--text-main)] focus:outline-none focus:ring-2 focus:ring-[#b8a9f0]"
+          />
+        </div>
+
+        <div class="rounded-3xl p-4 border border-[var(--border-soft)] bg-[var(--card-bg)] shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-[15px] font-extrabold">Category Allocations</h3>
+            <span id="budgetDiffBadge" class="text-xs font-bold text-[var(--text-muted)]"></span>
+          </div>
+          <div id="budgetCategoryInputs" class="space-y-2.5"></div>
+        </div>
+
+        <div class="rounded-3xl p-4 border border-[var(--border-soft)] bg-[var(--card-bg)] shadow-sm space-y-3">
+          <h3 class="text-[15px] font-extrabold">Add Custom Category</h3>
+          <div class="flex gap-2">
+            <input
+              id="newCategoryNameInput"
+              type="text"
+              placeholder="e.g., Subscriptions"
+              class="flex-1 rounded-2xl px-3.5 py-2.5 text-sm font-semibold border border-[var(--border-soft)] bg-[var(--surface-soft)] text-[var(--text-main)] focus:outline-none focus:ring-2 focus:ring-[#b8a9f0]"
+            />
+            <button id="addCategoryBtn" type="button" class="px-4 py-2.5 rounded-2xl text-sm font-extrabold bg-[#6e5cc2] text-white hover:bg-[#5c4ab0] transition">
+              Add
+            </button>
+          </div>
+          <div id="customCategoryChips" class="flex flex-wrap gap-2 pt-1"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: ACCOUNT -->
+      <section id="view-account" class="hidden space-y-4">
+        <!-- Profile Banner (Name & Gmail at the very front) -->
+        <div class="rounded-3xl p-4 border border-[var(--border-soft)] bg-[var(--card-bg)] shadow-sm flex items-center gap-3.5">
+          <div id="profileAvatar" class="w-12 h-12 rounded-2xl flex items-center justify-center text-lg font-extrabold bg-[#efeaf9] text-[#5e4fa2] shrink-0">
+            U
+          </div>
+          <div class="min-w-0 flex-1">
+            <div id="profileDisplayName" class="text-base font-extrabold tracking-tight truncate">User</div>
+            <div id="profileEmail" class="text-xs text-[var(--text-muted)] font-semibold truncate">user@gmail.com</div>
+          </div>
+          <span class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-[#e5f7ee] text-[#1f7a53] shrink-0">Synced</span>
+        </div>
+
+        <!-- Theme Toggle -->
+        <div class="rounded-3xl p-4 border border-[var(--border-soft)] bg-[var(--card-bg)] shadow-sm flex items-center justify-between gap-3">
+          <div>
+            <h3 class="text-[15px] font-extrabold">Appearance</h3>
+            <p class="text-xs text-[var(--text-muted)]">Switch between Pastel Light and Dusk Dark mode.</p>
+          </div>
+          <button id="themeToggleBtn" type="button" class="px-4 py-2 rounded-2xl text-xs font-extrabold bg-[#efeaf9] text-[#5e4fa2]">
+            Dusk Dark
+          </button>
+        </div>
+
+        <!-- Daily Reminder -->
+        <div class="rounded-3xl p-4 border border-[var(--border-soft)] bg-[var(--card-bg)] shadow-sm space-y-3">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h3 class="text-[13px] font-bold">Daily Reminder</h3>
+              <p class="text-xs text-[var(--text-muted)]">Get a gentle nudge to log your daily expenses.</p>
+            </div>
+            <input id="reminderEnabledToggle" type="checkbox" class="w-5 h-5 accent-[#6e5cc2] rounded" />
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <label for="reminderTimeInput" class="text-xs font-bold text-[var(--text-muted)]">Reminder Time</label>
+            <input id="reminderTimeInput" type="time" class="rounded-xl px-3 py-1.5 text-xs font-bold border border-[var(--border-soft)] bg-[var(--surface-soft)] text-[var(--text-main)]" />
+          </div>
+        </div>
+
+        <!-- Expanded Help & App Guide -->
+        <div class="rounded-3xl p-4 border border-[var(--border-soft)] bg-[var(--card-bg)] shadow-sm space-y-2">
+          <button id="toggleHelpBtn" type="button" class="w-full flex items-center justify-between text-left">
+            <span class="text-[15px] font-extrabold">Help & App Guide</span>
+            <span id="helpChevron" class="text-xs font-bold text-[#6e5cc2]">Show</span>
+          </button>
+          <div id="helpContent" class="hidden pt-2 text-xs text-[var(--text-muted)] space-y-3 leading-relaxed border-t border-[var(--border-soft)] mt-2">
+            <div>
+              <div class="font-extrabold text-[var(--text-main)] mb-0.5">🏠 Home Tab — Daily Tracking</div>
+              <p>Shows your monthly overview (<strong>Total Spent</strong>, <strong>Budget</strong>, and <strong>Remaining</strong>). Tap any category card (like <em>Data</em>, <em>Grocery</em>, or <em>Rental Fee</em>) to log an expense using quick presets (+₱20 to +₱200), choose a week or bill period, and add an optional note. Use the <strong>Month</strong> dropdown at the top to review past or future months. Scroll down to view or delete entries in <strong>Recent Expenses</strong>.</p>
+            </div>
+            <div>
+              <div class="font-extrabold text-[var(--text-main)] mb-0.5">🗓️ Weekly Allowance Breakdown</div>
+              <p>All weekly spending (<em>Pasalubong</em>, <em>Fare</em>, <em>Meals</em>, <em>Snacks</em>, <em>Boarding</em>, <em>School</em>, <em>Extra</em>) pulls from your single <strong>Weekly</strong> budget. Tap any sub-category to log an expense directly under it.</p>
+            </div>
+            <div>
+              <div class="font-extrabold text-[var(--text-main)] mb-0.5">📊 Charts Tab — Visuals & Rollover</div>
+              <p>The <strong>E-Wallet (Excess Balance)</strong> tracks unspent money left over from months you have used. The donut chart shows where your money went by category, and utilization bars turn coral-red if you overspend a category.</p>
+            </div>
+            <div>
+              <div class="font-extrabold text-[var(--text-main)] mb-0.5">💳 Budget Tab — Current Month Setup</div>
+              <p>Budgets can only be edited for the <strong>current month</strong> so your past records stay protected. Set your total monthly budget target, type amounts for each category, and add or remove custom categories as needed.</p>
+            </div>
+            <div>
+              <div class="font-extrabold text-[var(--text-main)] mb-0.5">⚙️ Account Tab — Preferences & Sync</div>
+              <p>Toggle between <strong>Pastel Light</strong> and <strong>Dusk Dark</strong> themes, set your <strong>Daily Reminder</strong> time, and see your synced profile. All changes automatically save to your cloud account so your data stays safe across devices.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Log Out Button (placed right after Help) -->
+        <button id="accountLogoutBtn" type="button" class="w-full py-3 rounded-2xl text-sm font-extrabold border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 transition logout-btn">
+          Log Out
+        </button>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-soft)] bg-[var(--nav-bg)] backdrop-blur-md">
+      <div class="mx-auto max-w-md grid grid-cols-4 px-2 py-2 gap-1">
+        <button data-tab="home" type="button" class="nav-btn active flex flex-col items-center justify-center py-1.5 rounded-2xl text-[11px] font-extrabold">
+          <svg class="w-5 h-5 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z"/></svg>
+          Home
+        </button>
+        <button data-tab="charts" type="button" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-[11px] font-bold">
+          <svg class="w-5 h-5 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a9 9 0 109 9h-9V3z"/><path d="M20.49 9A9 9 0 0015 3.51V9h5.49z"/></svg>
+          Charts
+        </button>
+        <button data-tab="budget" type="button" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-[11px] font-bold">
+          <svg class="w-5 h-5 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="14" rx="2"/><path d="M16 13h2"/><path d="M2 10h20"/></svg>
+          Budget
+        </button>
+        <button data-tab="account" type="button" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-2xl text-[11px] font-bold">
+          <svg class="w-5 h-5 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+          Account
+        </button>
+      </div>
+    </nav>
+
+    <!-- Expense Modal -->
+    <div id="expenseModal" class="fixed inset-0 z-50 hidden items-end justify-center bg-black/40 backdrop-blur-xs">
+      <div class="w-full max-w-md rounded-t-3xl p-5 bg-[var(--card-bg)] border-t border-[var(--border-soft)] space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <div id="modalCategorySubtitle" class="text-[11px] font-extrabold uppercase tracking-wider text-[#6e5cc2]">Category</div>
+            <h3 id="modalTitle" class="text-lg font-extrabold">Add Expense</h3>
+          </div>
+          <button id="closeModalBtn" type="button" class="w-9 h-9 rounded-full bg-[var(--surface-soft)] font-bold">✕</button>
+        </div>
+
+        <div class="grid grid-cols-4 gap-2">
+          <button type="button" data-preset="20" class="preset-btn py-2 rounded-xl text-xs font-extrabold bg-[#efeaf9] text-[#5e4fa2]">+₱20</button>
+          <button type="button" data-preset="50" class="preset-btn py-2 rounded-xl text-xs font-extrabold bg-[#efeaf9] text-[#5e4fa2]">+₱50</button>
+          <button type="button" data-preset="100" class="preset-btn py-2 rounded-xl text-xs font-extrabold bg-[#efeaf9] text-[#5e4fa2]">+₱100</button>
+          <button type="button" data-preset="200" class="preset-btn py-2 rounded-xl text-xs font-extrabold bg-[#efeaf9] text-[#5e4fa2]">+₱200</button>
+        </div>
+
+        <div class="space-y-2.5">
+          <input id="expenseAmountInput" type="number" inputmode="decimal" min="0" step="any" placeholder="Amount (₱)" class="w-full rounded-2xl px-4 py-3 text-base font-bold border border-[var(--border-soft)] bg-[var(--surface-soft)] text-[var(--text-main)]" />
+          <select id="expensePeriodSelect" class="w-full rounded-2xl px-4 py-2.5 text-sm font-bold border border-[var(--border-soft)] bg-[var(--surface-soft)] text-[var(--text-main)]">
+            <option value="Week 1">Week 1</option>
+            <option value="Week 2">Week 2</option>
+            <option value="Week 3">Week 3</option>
+            <option value="Week 4">Week 4</option>
+            <option value="Week 5">Week 5</option>
+            <option value="Monthly Bill">Monthly Bill</option>
+          </select>
+          <input id="expenseNoteInput" type="text" placeholder="Note (optional)" class="w-full rounded-2xl px-4 py-2.5 text-sm border border-[var(--border-soft)] bg-[var(--surface-soft)] text-[var(--text-main)]" />
+        </div>
+
+        <button id="saveExpenseBtn" type="button" class="w-full py-3 rounded-2xl text-sm font-extrabold bg-[#6e5cc2] text-white">Save Expense</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
