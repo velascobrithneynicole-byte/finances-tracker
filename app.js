@@ -1,25 +1,33 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import {
   getFirestore,
   doc,
   setDoc,
   onSnapshot
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import {
+  getAuth,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyA7vmqVCCXKGIjDyyOF86TDNI-zbUpzz2M",
-  authDomain: "finances-tracker-dc494.firebaseapp.com",
-  projectId: "finances-tracker-dc494",
-  storageBucket: "finances-tracker-dc494.firebasestorage.app",
-  messagingSenderId: "572946078509",
-  appId: "1:572946078509:web:7eb09543391d6bc1f851a4",
-  measurementId: "G-KE5YXET33C"
+  apiKey: "AIzaSyBvBHVaZ4dQIX-pQsmA5VWrCzKfQHGITRk",
+  authDomain: "finances-tracker-95753.firebaseapp.com",
+  projectId: "finances-tracker-95753",
+  storageBucket: "finances-tracker-95753.firebasestorage.app",
+  messagingSenderId: "1030016303263",
+  appId: "1:1030016303263:web:d4314cefc099a25197a2aa",
+  measurementId: "G-CVGHG0HJK9"
 };
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
+const auth = getAuth(app);
 
-const STORAGE_KEY = "finances_tracker_pastel_v6";
+const STORAGE_KEY = "finances_tracker_pastel_v7";
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December"
@@ -67,13 +75,14 @@ function defaultState() {
     targetMonthlyBudgets: {},
     expenses: [],
     notifications: { enabled: false, time: "20:00" },
-    account: { email: "", password: "", name: "", signedIn: false },
+    account: { email: "", name: "", signedIn: false },
     usedMonths: [currentMonthName],
-    updatedAt: Date.now()
+    updatedAt: 0
   };
 }
 
 let state = loadLocalState();
+let currentUser = null;
 let unsubscribeSnapshot = null;
 let syncDebounceTimer = null;
 let pendingBudgetWrite = false;
@@ -84,10 +93,33 @@ function loadLocalState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultState();
     const parsed = JSON.parse(raw);
-    return { ...defaultState(), ...parsed };
+    return hydrateState(parsed);
   } catch {
     return defaultState();
   }
+}
+
+function hydrateState(raw) {
+  const base = defaultState();
+  const merged = { ...base, ...(raw || {}) };
+  merged.expenses = Array.isArray(merged.expenses) ? merged.expenses : [];
+  merged.categories = Array.isArray(merged.categories) && merged.categories.length
+    ? merged.categories
+    : base.categories;
+  merged.budgets = merged.budgets && typeof merged.budgets === "object" ? merged.budgets : base.budgets;
+  merged.targetMonthlyBudgets = merged.targetMonthlyBudgets && typeof merged.targetMonthlyBudgets === "object"
+    ? merged.targetMonthlyBudgets
+    : {};
+  merged.usedMonths = Array.isArray(merged.usedMonths) && merged.usedMonths.length
+    ? merged.usedMonths
+    : [currentMonthName];
+  merged.notifications = { ...base.notifications, ...(merged.notifications || {}) };
+  merged.account = {
+    email: merged.account?.email || "",
+    name: merged.account?.name || "",
+    signedIn: Boolean(currentUser)
+  };
+  return merged;
 }
 
 function saveLocalState() {
@@ -96,12 +128,10 @@ function saveLocalState() {
   } catch {}
 }
 
-function getDocId() {
-  const email = (state.account?.email || "").trim().toLowerCase();
-  if (state.account?.signedIn && email) {
-    return "user_" + email.replace(/[^a-z0-9]/g, "_");
-  }
-  return "financesTracker_default_user";
+function clearLocalState() {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {}
 }
 
 function isBudgetInputFocused() {
@@ -112,15 +142,18 @@ function isBudgetInputFocused() {
 
 function scheduleCloudSave() {
   saveLocalState();
-  if (!state.account?.signedIn) return;
+  if (!currentUser) return;
   pendingBudgetWrite = true;
   clearTimeout(syncDebounceTimer);
   syncDebounceTimer = setTimeout(async () => {
     try {
       state.updatedAt = Date.now();
-      const docRef = doc(db, "financesTrackerUsers", getDocId());
+      const docRef = doc(db, "financesTrackerUsers", currentUser.uid);
       await setDoc(docRef, {
-        account: state.account,
+        account: {
+          email: currentUser.email || state.account.email,
+          name: state.account.name || ""
+        },
         budgets: state.budgets,
         targetMonthlyBudgets: state.targetMonthlyBudgets || {},
         categories: state.categories,
@@ -147,23 +180,29 @@ function setSyncIndicator(online, text) {
 }
 
 function bindFirestoreListener() {
-  if (unsubscribeSnapshot) unsubscribeSnapshot();
-  if (!state.account?.signedIn) return;
-  const docRef = doc(db, "financesTrackerUsers", getDocId());
+  if (unsubscribeSnapshot) {
+    unsubscribeSnapshot();
+    unsubscribeSnapshot = null;
+  }
+  if (!currentUser) return;
+
+  const docRef = doc(db, "financesTrackerUsers", currentUser.uid);
   unsubscribeSnapshot = onSnapshot(docRef, (snap) => {
-    if (!snap.exists()) return;
+    if (!snap.exists()) {
+      setSyncIndicator(true, "Cloud Ready");
+      return;
+    }
     const remote = snap.data();
     if (isBudgetInputFocused() || pendingBudgetWrite) return;
     const localUpdated = state.updatedAt || 0;
     const remoteUpdated = remote.updatedAt || 0;
     if (remoteUpdated >= localUpdated) {
-      state = {
-        ...defaultState(),
+      state = hydrateState({
         ...state,
         ...remote,
         selectedMonth: state.selectedMonth || currentMonthName,
         activeTab: state.activeTab || "home"
-      };
+      });
       saveLocalState();
       renderAll();
     }
@@ -184,9 +223,8 @@ function formatPeso(value) {
 function getMonthBudgets(month) {
   if (!state.budgets[month]) state.budgets[month] = {};
   state.categories.forEach((c) => {
-    if (typeof state.budgets[month][c.name] !== "number") {
-      state.budgets[month][c.name] = 0;
-    }
+    const val = Number(state.budgets[month][c.name]);
+    state.budgets[month][c.name] = Number.isFinite(val) ? val : 0;
   });
   return state.budgets[month];
 }
@@ -218,12 +256,30 @@ function computeRolloverEWallet() {
   return { total, items };
 }
 
+function updateLiveBudgetTotals() {
+  const currentBudgets = getMonthBudgets(currentMonthName);
+  const totalBudget = state.categories.reduce((sum, c) => sum + (Number(currentBudgets[c.name]) || 0), 0);
+  const summaryEl = document.getElementById("budgetAllocatedSummary");
+  if (summaryEl) summaryEl.textContent = formatPeso(totalBudget);
+
+  const diffBadge = document.getElementById("budgetDiffBadge");
+  if (diffBadge) {
+    const targetBudget = Number(state.targetMonthlyBudgets?.[currentMonthName] ?? totalBudget) || 0;
+    const diff = targetBudget - totalBudget;
+    diffBadge.textContent = diff === 0
+      ? "Balanced"
+      : diff > 0
+        ? `${formatPeso(diff)} unallocated`
+        : `${formatPeso(Math.abs(diff))} over target`;
+  }
+}
+
 function renderAuthGate() {
   const loginScreen = document.getElementById("loginScreen");
   const nameScreen = document.getElementById("nameSetupScreen");
   const mainApp = document.getElementById("app");
 
-  if (!state.account?.signedIn) {
+  if (!currentUser) {
     loginScreen.classList.remove("hidden");
     loginScreen.classList.add("flex");
     nameScreen.classList.add("hidden");
@@ -256,7 +312,6 @@ function renderAll() {
   const themeBtn = document.getElementById("themeToggleBtn");
   if (themeBtn) themeBtn.textContent = state.theme === "dark" ? "Pastel Light" : "Dusk Dark";
 
-  // Toggle tab views
   ["home", "charts", "budget", "account"].forEach((tab) => {
     const el = document.getElementById(`view-${tab}`);
     if (el) el.classList.toggle("hidden", state.activeTab !== tab);
@@ -265,14 +320,12 @@ function renderAll() {
     btn.classList.toggle("active", btn.dataset.tab === state.activeTab);
   });
 
-  // Hide Month selector strip on Budget and Account tabs
   const monthStrip = document.getElementById("monthSelectorStrip");
   if (monthStrip) {
     const showMonthStrip = state.activeTab === "home" || state.activeTab === "charts";
     monthStrip.classList.toggle("hidden", !showMonthStrip);
   }
 
-  // Month select
   const monthSelect = document.getElementById("monthSelect");
   if (monthSelect && monthSelect.options.length !== MONTHS.length) {
     monthSelect.innerHTML = MONTHS.map((m) => `<option value="${m}">${m}</option>`).join("");
@@ -305,10 +358,8 @@ function renderAll() {
   renderWeeklySection(monthBudgets);
   renderLedger();
   renderCharts(monthBudgets);
-  // Budget tab ALWAYS edits the current month only
   const currentBudgets = getMonthBudgets(currentMonthName);
-  const currentTotalBudget = state.categories.reduce((sum, c) => sum + (Number(currentBudgets[c.name]) || 0), 0);
-  renderBudgetTab(currentBudgets, currentTotalBudget);
+  renderBudgetTab(currentBudgets);
   renderAccountTab();
 }
 
@@ -464,20 +515,17 @@ function renderCharts(monthBudgets) {
   }).join("");
 }
 
-function renderBudgetTab(currentBudgets, totalBudget) {
+function renderBudgetTab(currentBudgets) {
   document.getElementById("budgetMonthLabel").textContent = currentMonthName;
-  document.getElementById("budgetAllocatedSummary").textContent = formatPeso(totalBudget);
 
   const totalInput = document.getElementById("totalMonthlyBudgetInput");
   if (document.activeElement !== totalInput) {
+    const totalBudget = state.categories.reduce((sum, c) => sum + (Number(currentBudgets[c.name]) || 0), 0);
     const targetVal = state.targetMonthlyBudgets?.[currentMonthName] ?? totalBudget;
     totalInput.value = targetVal ? String(targetVal) : "";
   }
 
-  const diffBadge = document.getElementById("budgetDiffBadge");
-  const targetBudget = Number(state.targetMonthlyBudgets?.[currentMonthName] ?? totalBudget) || 0;
-  const diff = targetBudget - totalBudget;
-  diffBadge.textContent = diff === 0 ? "Balanced" : diff > 0 ? `${formatPeso(diff)} unallocated` : `${formatPeso(Math.abs(diff))} over target`;
+  updateLiveBudgetTotals();
 
   const container = document.getElementById("budgetCategoryInputs");
   const existingInputs = container.querySelectorAll(".cat-budget-input");
@@ -507,6 +555,7 @@ function renderBudgetTab(currentBudgets, totalBudget) {
         const catName = inp.dataset.catBudget;
         const val = Math.max(0, Number(inp.value) || 0);
         getMonthBudgets(currentMonthName)[catName] = val;
+        updateLiveBudgetTotals();
         scheduleCloudSave();
       });
     });
@@ -541,7 +590,7 @@ function renderBudgetTab(currentBudgets, totalBudget) {
 
 function renderAccountTab() {
   const displayName = state.account?.name || "User";
-  const email = state.account?.email || "";
+  const email = currentUser?.email || state.account?.email || "";
   document.getElementById("profileDisplayName").textContent = displayName;
   document.getElementById("profileEmail").textContent = email;
   document.getElementById("profileAvatar").textContent = displayName.charAt(0).toUpperCase() || "U";
@@ -566,28 +615,63 @@ function closeExpenseModal() {
   modal.classList.remove("flex");
 }
 
+function formatAuthError(code) {
+  switch (code) {
+    case "auth/invalid-email":
+      return "Please enter a valid email address.";
+    case "auth/weak-password":
+      return "Password must be at least 6 characters.";
+    case "auth/wrong-password":
+    case "auth/invalid-credential":
+      return "Incorrect email or password.";
+    case "auth/too-many-requests":
+      return "Too many attempts. Please wait a moment and try again.";
+    default:
+      return "Could not sign in. Please check your connection and try again.";
+  }
+}
+
 function wireEvents() {
-  // First-time Login
-  document.getElementById("loginSubmitBtn").addEventListener("click", () => {
+  // Sign In (auto-creates account if first-time email)
+  document.getElementById("loginSubmitBtn").addEventListener("click", async () => {
     const email = document.getElementById("loginEmailInput").value.trim();
     const password = document.getElementById("loginPasswordInput").value;
     const err = document.getElementById("loginErrorMsg");
+    const btn = document.getElementById("loginSubmitBtn");
+
     if (!email || !email.includes("@")) {
       err.textContent = "Please enter a valid Gmail address.";
       err.classList.remove("hidden");
       return;
     }
-    if (!password) {
-      err.textContent = "Please enter a password.";
+    if (!password || password.length < 6) {
+      err.textContent = "Please enter a password (at least 6 characters).";
       err.classList.remove("hidden");
       return;
     }
+
     err.classList.add("hidden");
-    const existingName = (state.account?.email === email) ? (state.account?.name || "") : "";
-    state.account = { email, password, name: existingName, signedIn: true };
-    saveLocalState();
-    bindFirestoreListener();
-    renderAll();
+    btn.disabled = true;
+
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+    } catch (signInErr) {
+      if (signInErr.code === "auth/user-not-found" || signInErr.code === "auth/invalid-credential") {
+        try {
+          await createUserWithEmailAndPassword(auth, email, password);
+        } catch (createErr) {
+          err.textContent = createErr.code === "auth/email-already-in-use"
+            ? "Incorrect password for this account."
+            : formatAuthError(createErr.code);
+          err.classList.remove("hidden");
+        }
+      } else {
+        err.textContent = formatAuthError(signInErr.code);
+        err.classList.remove("hidden");
+      }
+    } finally {
+      btn.disabled = false;
+    }
   });
 
   // Name Setup
@@ -635,11 +719,12 @@ function wireEvents() {
 
   document.getElementById("ledgerFilterSelect").addEventListener("change", () => renderLedger());
 
-  // Budget tab always updates currentMonthName
+  // Budget tab always updates currentMonthName (with live totals, keeping keyboard open)
   document.getElementById("totalMonthlyBudgetInput").addEventListener("input", (e) => {
     const val = Math.max(0, Number(e.target.value) || 0);
     state.targetMonthlyBudgets = state.targetMonthlyBudgets || {};
     state.targetMonthlyBudgets[currentMonthName] = val;
+    updateLiveBudgetTotals();
     scheduleCloudSave();
   });
 
@@ -680,15 +765,19 @@ function wireEvents() {
     chevron.textContent = hidden ? "Show" : "Hide";
   });
 
-  // Log Out button (Account tab)
-  document.getElementById("accountLogoutBtn").addEventListener("click", () => {
-    if (unsubscribeSnapshot) unsubscribeSnapshot();
-    state.account = { email: "", password: "", name: "", signedIn: false };
-    state.activeTab = "home";
+  // Log Out button (clears local cache safely; cloud data stays in Firestore)
+  document.getElementById("accountLogoutBtn").addEventListener("click", async () => {
+    if (unsubscribeSnapshot) {
+      unsubscribeSnapshot();
+      unsubscribeSnapshot = null;
+    }
+    clearTimeout(syncDebounceTimer);
+    await signOut(auth);
+    clearLocalState();
+    state = defaultState();
     document.getElementById("loginEmailInput").value = "";
     document.getElementById("loginPasswordInput").value = "";
     document.getElementById("setupDisplayNameInput").value = "";
-    saveLocalState();
     renderAll();
   });
 
@@ -722,6 +811,25 @@ function wireEvents() {
   });
 }
 
+// Listen for Firebase Auth state changes
+onAuthStateChanged(auth, (user) => {
+  currentUser = user;
+  if (user) {
+    state.account = {
+      ...state.account,
+      email: user.email || state.account.email,
+      signedIn: true
+    };
+    bindFirestoreListener();
+  } else {
+    if (unsubscribeSnapshot) {
+      unsubscribeSnapshot();
+      unsubscribeSnapshot = null;
+    }
+    state.account = { email: "", name: "", signedIn: false };
+  }
+  renderAll();
+});
+
 wireEvents();
 renderAll();
-bindFirestoreListener();
