@@ -7,20 +7,31 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="style.css" />
   <link rel="manifest" href="manifest.json" />
-<meta name="theme-color" content="#6e5cc2" />
+  <meta name="theme-color" content="#6e5cc2" />
   <script>
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js');
-  }
-</script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js');
+    }
+  </script>
+  <script>
+    try {
+      const saved = JSON.parse(localStorage.getItem("finances_tracker_pastel_v7") || "{}");
+      const bg = saved.theme === "dark" ? "#171522" : "#f6f4fc";
+      document.documentElement.style.backgroundColor = bg;
+    } catch {}
+  </script>
 </head>
-<body class="min-h-screen antialiased selection:bg-[#dcd6f7] selection:text-[#2e2a3b]">
+<body style="background-color: #f6f4fc;" class="min-h-screen antialiased selection:bg-[#dcd6f7] selection:text-[#2e2a3b]">
   <script>
-  try {
-    const saved = JSON.parse(localStorage.getItem("finances_tracker_pastel_v7") || "{}");
-    if (saved.theme === "dark") document.body.classList.add("theme-dark");
-  } catch {}
-</script>
+    try {
+      const saved = JSON.parse(localStorage.getItem("finances_tracker_pastel_v7") || "{}");
+      const isDark = saved.theme === "dark";
+      const bg = isDark ? "#171522" : "#f6f4fc";
+      document.documentElement.style.backgroundColor = bg;
+      document.body.style.backgroundColor = bg;
+      if (isDark) document.body.classList.add("theme-dark");
+    } catch {}
+  </script>
 
   <!-- FIRST-TIME LOGIN OVERLAY -->
   <div id="loginScreen" class="hidden fixed inset-0 z-50 flex-col items-center justify-center px-5 bg-[var(--bg-page)]">
