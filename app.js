@@ -84,6 +84,7 @@ function defaultState() {
 let state = loadLocalState();
 let currentUser = null;
 let authReady = false;
+let profileLoaded = false;
 let unsubscribeSnapshot = null;
 let syncDebounceTimer = null;
 let pendingBudgetWrite = false;
@@ -189,8 +190,10 @@ function bindFirestoreListener() {
 
   const docRef = doc(db, "financesTrackerUsers", currentUser.uid);
   unsubscribeSnapshot = onSnapshot(docRef, (snap) => {
+    profileLoaded = true;
     if (!snap.exists()) {
       setSyncIndicator(true, "Cloud Ready");
+      renderAll();
       return;
     }
     const remote = snap.data();
@@ -209,7 +212,9 @@ function bindFirestoreListener() {
     }
     setSyncIndicator(true, "Cloud Synced");
   }, () => {
+    profileLoaded = true;
     setSyncIndicator(false, "Local Only");
+    renderAll();
   });
 }
 
@@ -292,6 +297,15 @@ function renderAuthGate() {
   if (!currentUser) {
     loginScreen.classList.remove("hidden");
     loginScreen.classList.add("flex");
+    nameScreen.classList.add("hidden");
+    nameScreen.classList.remove("flex");
+    mainApp.classList.add("hidden");
+    return false;
+  }
+
+  if (!profileLoaded && !state.account?.name) {
+    loginScreen.classList.add("hidden");
+    loginScreen.classList.remove("flex");
     nameScreen.classList.add("hidden");
     nameScreen.classList.remove("flex");
     mainApp.classList.add("hidden");
@@ -782,6 +796,8 @@ function wireEvents() {
       unsubscribeSnapshot = null;
     }
     clearTimeout(syncDebounceTimer);
+    pendingBudgetWrite = false;
+    profileLoaded = false;
     await signOut(auth);
     clearLocalState();
     state = defaultState();
@@ -839,6 +855,7 @@ onAuthStateChanged(auth, (user) => {
     }
     clearTimeout(syncDebounceTimer);
     pendingBudgetWrite = false;
+    profileLoaded = false;
     state = defaultState();
     clearLocalState();
   }
