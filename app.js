@@ -83,6 +83,7 @@ function defaultState() {
 
 let state = loadLocalState();
 let currentUser = null;
+let authReady = false;
 let unsubscribeSnapshot = null;
 let syncDebounceTimer = null;
 let pendingBudgetWrite = false;
@@ -278,6 +279,15 @@ function renderAuthGate() {
   const loginScreen = document.getElementById("loginScreen");
   const nameScreen = document.getElementById("nameSetupScreen");
   const mainApp = document.getElementById("app");
+
+  if (!authReady) {
+    loginScreen.classList.add("hidden");
+    loginScreen.classList.remove("flex");
+    nameScreen.classList.add("hidden");
+    nameScreen.classList.remove("flex");
+    mainApp.classList.add("hidden");
+    return false;
+  }
 
   if (!currentUser) {
     loginScreen.classList.remove("hidden");
@@ -813,6 +823,7 @@ function wireEvents() {
 
 // Listen for Firebase Auth state changes
 onAuthStateChanged(auth, (user) => {
+  authReady = true;
   currentUser = user;
   if (user) {
     state.account = {
@@ -826,10 +837,12 @@ onAuthStateChanged(auth, (user) => {
       unsubscribeSnapshot();
       unsubscribeSnapshot = null;
     }
-    state.account = { email: "", name: "", signedIn: false };
+    clearTimeout(syncDebounceTimer);
+    pendingBudgetWrite = false;
+    state = defaultState();
+    clearLocalState();
   }
   renderAll();
 });
 
 wireEvents();
-renderAll();
