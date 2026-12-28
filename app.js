@@ -291,6 +291,7 @@ function renderAuthGate() {
     nameScreen.classList.add("hidden");
     nameScreen.classList.remove("flex");
     mainApp.classList.add("hidden");
+    mainApp.classList.remove("flex");
     return false;
   }
 
@@ -300,6 +301,7 @@ function renderAuthGate() {
     nameScreen.classList.add("hidden");
     nameScreen.classList.remove("flex");
     mainApp.classList.add("hidden");
+    mainApp.classList.remove("flex");
     return false;
   }
 
@@ -309,6 +311,7 @@ function renderAuthGate() {
     nameScreen.classList.add("hidden");
     nameScreen.classList.remove("flex");
     mainApp.classList.add("hidden");
+    mainApp.classList.remove("flex");
     return false;
   }
 
@@ -318,6 +321,7 @@ function renderAuthGate() {
     nameScreen.classList.remove("hidden");
     nameScreen.classList.add("flex");
     mainApp.classList.add("hidden");
+    mainApp.classList.remove("flex");
     return false;
   }
 
@@ -326,6 +330,7 @@ function renderAuthGate() {
   nameScreen.classList.add("hidden");
   nameScreen.classList.remove("flex");
   mainApp.classList.remove("hidden");
+  mainApp.classList.add("flex");
   return true;
 }
 
