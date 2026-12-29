@@ -10,14 +10,17 @@
 }
 
 body.theme-dark {
-  --bg-page: #181622;
-  --card-bg: #232032;
-  --header-bg: rgba(24, 22, 34, 0.9);
-  --nav-bg: rgba(35, 32, 50, 0.94);
-  --surface-soft: #2d2940;
-  --border-soft: #3b3554;
-  --text-main: #f3effc;
-  --text-muted: #b2a9cc;
+  --bg-page: #14121d;
+  --card-bg: #1c1928;
+  --header-bg: rgba(20, 18, 29, 0.92);
+  --nav-bg: rgba(28, 25, 40, 0.95);
+  --surface-soft: #252136;
+  --border-soft: rgba(220, 214, 247, 0.2);
+  --text-main: #f3efff;
+  --text-muted: #c2b9e3;
+  --accent-pastel: #cbbef7;
+  --accent-mint: #b8ebd5;
+  --accent-rose: #f6c4d5;
 }
 
 body {
@@ -36,35 +39,105 @@ body {
   color: #5e4fa2;
 }
 
+/* Dusk Dark Mode: dark surfaces, light pastel text/icons/accents only */
+body.theme-dark {
+  background-color: var(--bg-page);
+  color: var(--text-main);
+}
+
+body.theme-dark :is(
+  header,
+  nav,
+  [class*="bg-white"],
+  [class*="bg-[#f7f4fd]"],
+  [class*="bg-[#f5f2fc]"],
+  [class*="bg-[#e9f9f1]"],
+  [class*="bg-[#e5f7ee]"],
+  [class*="bg-[#efeaf9]"],
+  [class*="bg-rose-50"],
+  [class*="from-[#e7e2fb]"]
+) {
+  background-color: var(--card-bg) !important;
+  background-image: none !important;
+  border-color: var(--border-soft) !important;
+}
+
+body.theme-dark :is(input, select, textarea) {
+  background-color: var(--surface-soft) !important;
+  color: var(--text-main) !important;
+  border-color: var(--border-soft) !important;
+}
+
+body.theme-dark :is(h1, h2, h3, h4, p, span, label, a, button, strong) {
+  color: var(--text-main);
+}
+
+body.theme-dark .text-\[var\(--text-muted\)\],
+body.theme-dark #loginStatus[data-tone="muted"] {
+  color: var(--text-muted) !important;
+}
+
+body.theme-dark svg {
+  color: var(--accent-pastel) !important;
+  stroke: currentColor;
+}
+
+body.theme-dark :is(
+  #forgotPasswordBtn,
+  #helpChevron,
+  #modalCategorySubtitle,
+  #budgetMonthLabel,
+  #overviewBadge,
+  #headerUtilizationBadge,
+  #monthlyCategoryTotalsPill,
+  #budgetAllocatedSummary,
+  #goToBudgetBtn,
+  #addWeeklySubCategoryBtn
+) {
+  color: var(--accent-pastel) !important;
+}
+
+body.theme-dark :is(#monthModePill, #homeRemaining, #ewalletTotalBadge) {
+  color: var(--accent-mint) !important;
+}
+
+body.theme-dark #loginStatus[data-tone="success"] {
+  color: var(--accent-mint) !important;
+}
+
+body.theme-dark :is(#loginErrorMsg, .logout-btn),
+body.theme-dark #loginStatus[data-tone="error"] {
+  color: var(--accent-rose) !important;
+}
+
 body.theme-dark .nav-btn.active {
-  background-color: #3a325c;
-  color: #e4dcff;
+  background-color: rgba(203, 190, 247, 0.14) !important;
+  color: var(--accent-pastel) !important;
 }
 
 body.theme-dark .stat-card-spent,
 body.theme-dark .stat-card-budget {
-  background-color: #2c2740;
-  border-color: #423a61;
+  background-color: #252136 !important;
+  border-color: var(--border-soft) !important;
 }
 
 body.theme-dark .stat-card-remaining {
-  background-color: #1c362c;
-  border-color: #2b5947;
+  background-color: #182b24 !important;
+  border-color: rgba(184, 235, 213, 0.25) !important;
 }
 
 body.theme-dark .stat-card-spent div,
 body.theme-dark .stat-card-budget div {
-  color: #f3effc;
+  color: var(--text-main) !important;
 }
 
 body.theme-dark .stat-card-remaining div {
-  color: #8ef0c2;
+  color: var(--accent-mint) !important;
 }
 
 body.theme-dark .logout-btn {
-  background-color: #3a2028;
-  border-color: #5f2f3d;
-  color: #fda4af;
+  background-color: #2c1b22 !important;
+  border-color: rgba(246, 196, 213, 0.28) !important;
 }
 
 .progress-track {
