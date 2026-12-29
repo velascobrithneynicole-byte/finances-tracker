@@ -9,6 +9,7 @@ import {
   getAuth,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
   signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
@@ -68,9 +69,9 @@ function defaultState() {
   return {
     selectedMonth: currentMonthName,
     activeTab: "home",
-    weeklyExpanded: true,
     theme: "light",
     categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+    weeklySubCategories: [...WEEKLY_SUBCATEGORIES],
     budgets,
     targetMonthlyBudgets: {},
     expenses: [],
@@ -108,6 +109,9 @@ function hydrateState(raw) {
   merged.categories = Array.isArray(merged.categories) && merged.categories.length
     ? merged.categories
     : base.categories;
+  merged.weeklySubCategories = Array.isArray(merged.weeklySubCategories) && merged.weeklySubCategories.length
+    ? Array.from(new Set(merged.weeklySubCategories.map((s) => String(s).trim()).filter(Boolean)))
+    : [...WEEKLY_SUBCATEGORIES];
   merged.budgets = merged.budgets && typeof merged.budgets === "object" ? merged.budgets : base.budgets;
   merged.targetMonthlyBudgets = merged.targetMonthlyBudgets && typeof merged.targetMonthlyBudgets === "object"
     ? merged.targetMonthlyBudgets
@@ -159,6 +163,7 @@ function scheduleCloudSave() {
         budgets: state.budgets,
         targetMonthlyBudgets: state.targetMonthlyBudgets || {},
         categories: state.categories,
+        weeklySubCategories: state.weeklySubCategories,
         expenses: state.expenses,
         notifications: state.notifications,
         theme: state.theme,
@@ -280,10 +285,19 @@ function updateLiveBudgetTotals() {
   }
 }
 
+function applyTheme(theme) {
+  const isDark = theme === "dark";
+  const bg = isDark ? "#14121d" : "#f6f4fc";
+  document.documentElement.style.backgroundColor = bg;
+  document.body.style.backgroundColor = bg;
+  document.body.classList.toggle("theme-dark", isDark);
+}
+
 function renderAuthGate() {
   const loginScreen = document.getElementById("loginScreen");
   const nameScreen = document.getElementById("nameSetupScreen");
   const mainApp = document.getElementById("app");
+  if (!loginScreen || !nameScreen || !mainApp) return false;
 
   if (!authReady) {
     loginScreen.classList.add("hidden");
@@ -335,7 +349,7 @@ function renderAuthGate() {
 }
 
 function renderAll() {
-  document.body.classList.toggle("theme-dark", state.theme === "dark");
+  applyTheme(state.theme);
   if (!renderAuthGate()) return;
 
   const themeBtn = document.getElementById("themeToggleBtn");
@@ -370,23 +384,25 @@ function renderAll() {
   if (overviewBadge) overviewBadge.textContent = `${state.selectedMonth.toUpperCase()} OVERVIEW`;
 
   const monthBudgets = getMonthBudgets(state.selectedMonth);
-  const totalBudget = state.categories.reduce((sum, c) => sum + (Number(monthBudgets[c.name]) || 0), 0);
-  const totalSpent = getMonthExpenses(state.selectedMonth).reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-  const remaining = totalBudget - totalSpent;
-  const pct = totalBudget > 0 ? Math.min(999, Math.round((totalSpent / totalBudget) * 100)) : 0;
+  const allocatedBudget = state.categories.reduce((sum, c) => sum + (Number(monthBudgets[c.name]) || 0), 0);
+  const targetBudget = Number(state.targetMonthlyBudgets?.[state.selectedMonth]);
+  const monthlyBudget = targetBudget > 0 ? targetBudget : allocatedBudget;
 
-  document.getElementById("headerUtilizationBadge").textContent = `${Math.min(100, pct)}%`;
+  const totalSpent = getMonthExpenses(state.selectedMonth).reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+  const remaining = monthlyBudget - totalSpent;
+  const pct = monthlyBudget > 0 ? Math.round((totalSpent / monthlyBudget) * 100) : 0;
+
+  document.getElementById("headerUtilizationBadge").textContent = `${pct}%`;
   document.getElementById("homeTotalSpent").textContent = formatPeso(totalSpent);
-  document.getElementById("homeTotalBudget").textContent = formatPeso(totalBudget);
+  document.getElementById("homeTotalBudget").textContent = formatPeso(monthlyBudget);
   const remEl = document.getElementById("homeRemaining");
   remEl.textContent = formatPeso(remaining);
   remEl.className = `text-[12px] sm:text-sm font-extrabold tracking-tight mt-1 whitespace-nowrap overflow-hidden text-ellipsis ${remaining < 0 ? "text-rose-600" : "text-[#176946]"}`;
-  document.getElementById("monthlyCategoryTotalsPill").textContent = `${formatPeso(totalSpent)} / ${formatPeso(totalBudget)}`;
+  document.getElementById("monthlyCategoryTotalsPill").textContent = `${formatPeso(totalSpent)} / ${formatPeso(allocatedBudget)}`;
 
   renderHomeCategories(monthBudgets);
-  renderWeeklySection(monthBudgets);
   renderLedger();
-  renderCharts(monthBudgets);
+  renderCharts(monthBudgets, allocatedBudget, totalSpent);
   const currentBudgets = getMonthBudgets(currentMonthName);
   renderBudgetTab(currentBudgets);
   renderAccountTab();
@@ -418,32 +434,6 @@ function renderHomeCategories(monthBudgets) {
 
   grid.querySelectorAll("[data-open-cat]").forEach((btn) => {
     btn.addEventListener("click", () => openExpenseModal(btn.dataset.openCat, null));
-  });
-}
-
-function renderWeeklySection(monthBudgets) {
-  const grid = document.getElementById("weeklySubGrid");
-  const toggleBtn = document.getElementById("toggleWeeklyBtn");
-  const weeklyBudget = Number(monthBudgets["Weekly"]) || 0;
-  const weeklySpent = getCategorySpent(state.selectedMonth, "Weekly");
-  document.getElementById("weeklySummarySub").textContent = `${formatPeso(weeklySpent)} / ${formatPeso(weeklyBudget)} used`;
-  toggleBtn.textContent = state.weeklyExpanded ? "Hide" : "Show";
-  grid.classList.toggle("hidden", !state.weeklyExpanded);
-
-  grid.innerHTML = WEEKLY_SUBCATEGORIES.map((sub) => {
-    const subSpent = getMonthExpenses(state.selectedMonth)
-      .filter((e) => e.category === "Weekly" && e.subCategory === sub)
-      .reduce((s, e) => s + (Number(e.amount) || 0), 0);
-    return `
-      <button type="button" data-open-sub="${sub}" class="rounded-2xl p-2.5 border border-[var(--border-soft)] bg-[var(--surface-soft)] text-left">
-        <div class="text-xs font-extrabold">${sub}</div>
-        <div class="text-[11px] text-[var(--text-muted)] font-semibold">${formatPeso(subSpent)}</div>
-      </button>
-    `;
-  }).join("");
-
-  grid.querySelectorAll("[data-open-sub]").forEach((btn) => {
-    btn.addEventListener("click", () => openExpenseModal("Weekly", btn.dataset.openSub));
   });
 }
 
@@ -487,7 +477,23 @@ function renderLedger() {
   });
 }
 
-function renderCharts(monthBudgets) {
+function buildPieSlicesSvg(segments, centerText, centerSubText) {
+  const r = 68;
+  const circ = 2 * Math.PI * r;
+  let offset = 0;
+  const circles = segments.map((seg) => {
+    const len = Math.max(0, seg.fraction) * circ;
+    const el = `<circle cx="100" cy="100" r="${r}" fill="none" stroke="${seg.color}" stroke-width="24" stroke-dasharray="${len} ${circ}" stroke-dashoffset="${-offset}" transform="rotate(-90 100 100)"/>`;
+    offset += len;
+    return el;
+  }).join("");
+
+  return circles +
+    `<text x="100" y="98" text-anchor="middle" fill="currentColor" font-size="14" font-weight="800">${centerText}</text>` +
+    `<text x="100" y="116" text-anchor="middle" fill="currentColor" opacity="0.7" font-size="10" font-weight="700">${centerSubText}</text>`;
+}
+
+function renderCharts(monthBudgets, allocatedBudget, totalSpent) {
   const { total, items } = computeRolloverEWallet();
   document.getElementById("ewalletTotalBadge").textContent = formatPeso(total);
   document.getElementById("ewalletBreakdownList").innerHTML = items.length
@@ -499,6 +505,7 @@ function renderCharts(monthBudgets) {
     `).join("")
     : `<div class="text-xs text-[var(--text-muted)]">No rollover activity yet.</div>`;
 
+  // Chart 1: Spending Distribution (100% = total spent)
   const svg = document.getElementById("donutChartSvg");
   const legend = document.getElementById("donutLegend");
   const entries = state.categories.map((c) => ({
@@ -507,22 +514,64 @@ function renderCharts(monthBudgets) {
     value: getCategorySpent(state.selectedMonth, c.name)
   })).filter((x) => x.value > 0);
 
-  const sum = entries.reduce((a, b) => a + b.value, 0);
-  if (!sum) {
+  if (!totalSpent) {
     svg.innerHTML = `<circle cx="100" cy="100" r="68" fill="none" stroke="#e6dff5" stroke-width="24"/><text x="100" y="105" text-anchor="middle" fill="#6e6685" font-size="13" font-weight="700">No Spend</text>`;
     legend.innerHTML = "";
   } else {
-    const r = 68;
-    const circ = 2 * Math.PI * r;
-    let offset = 0;
-    const circles = entries.map((e) => {
-      const len = (e.value / sum) * circ;
-      const seg = `<circle cx="100" cy="100" r="${r}" fill="none" stroke="${e.color}" stroke-width="24" stroke-dasharray="${len} ${circ}" stroke-dashoffset="${-offset}" transform="rotate(-90 100 100)"/>`;
-      offset += len;
-      return seg;
-    }).join("");
-    svg.innerHTML = circles + `<text x="100" y="105" text-anchor="middle" fill="currentColor" font-size="14" font-weight="800">${formatPeso(sum)}</text>`;
+    const segments = entries.map((e) => ({ ...e, fraction: e.value / totalSpent }));
+    svg.innerHTML = buildPieSlicesSvg(segments, formatPeso(totalSpent), "SPENT");
     legend.innerHTML = entries.map((e) => `<span class="inline-flex items-center gap-1.5 font-bold"><i class="w-2.5 h-2.5 rounded-full inline-block" style="background:${e.color}"></i>${e.name}</span>`).join("");
+  }
+
+  // Chart 2: Budget Pie (100% = Total Monthly Budget target)
+  const budgetPieSvg = document.getElementById("budgetPieChartSvg");
+  const budgetPieLegend = document.getElementById("budgetPieLegend");
+  const budgetPieSub = document.getElementById("budgetPieSubtitle");
+
+  const targetBudget = Number(state.targetMonthlyBudgets?.[state.selectedMonth]);
+  const monthlyBudget = targetBudget > 0 ? targetBudget : allocatedBudget;
+
+  if (!monthlyBudget) {
+    budgetPieSub.textContent = "Set budget";
+    budgetPieSvg.innerHTML = `<circle cx="100" cy="100" r="68" fill="none" stroke="#e6dff5" stroke-width="24"/><text x="100" y="105" text-anchor="middle" fill="#6e6685" font-size="13" font-weight="700">No Budget</text>`;
+    budgetPieLegend.innerHTML = "";
+  } else {
+    const usedPct = Math.round((totalSpent / monthlyBudget) * 100);
+    budgetPieSub.textContent = `${usedPct}% of ${formatPeso(monthlyBudget)}`;
+
+    const remainingBudget = Math.max(0, monthlyBudget - totalSpent);
+    const overspent = Math.max(0, totalSpent - monthlyBudget);
+
+    // Scale spent slices so spent + remaining equal exact 100% of monthlyBudget
+    const scale = totalSpent > monthlyBudget && totalSpent > 0
+      ? monthlyBudget / totalSpent
+      : 1;
+
+    const segments = entries.map((e) => ({
+      name: e.name,
+      color: e.color,
+      value: e.value,
+      fraction: (e.value * scale) / monthlyBudget
+    }));
+
+    if (remainingBudget > 0) {
+      segments.push({
+        name: "Remaining",
+        color: "#b8ebd5",
+        value: remainingBudget,
+        fraction: remainingBudget / monthlyBudget
+      });
+    }
+
+    const centerSub = overspent > 0 ? `OVER ${formatPeso(overspent)}` : "OF BUDGET";
+    budgetPieSvg.innerHTML = buildPieSlicesSvg(segments, `${usedPct}%`, centerSub);
+    budgetPieLegend.innerHTML =
+      segments.map((s) =>
+        `<span class="inline-flex items-center gap-1.5 font-bold"><i class="w-2.5 h-2.5 rounded-full inline-block" style="background:${s.color}"></i>${s.name} (${formatPeso(s.value)})</span>`
+      ).join("") +
+      (overspent > 0
+        ? `<span class="inline-flex items-center gap-1.5 font-bold text-rose-500"><i class="w-2.5 h-2.5 rounded-full inline-block bg-rose-400"></i>Overspent (${formatPeso(overspent)})</span>`
+        : "");
   }
 
   document.getElementById("utilizationBarsList").innerHTML = state.categories.map((c) => {
@@ -627,12 +676,33 @@ function renderAccountTab() {
   document.getElementById("reminderTimeInput").value = state.notifications?.time || "20:00";
 }
 
+function populateWeeklySubCategorySelect(selectedValue) {
+  const select = document.getElementById("expenseSubCategorySelect");
+  if (!select) return;
+  const subs = state.weeklySubCategories?.length ? state.weeklySubCategories : WEEKLY_SUBCATEGORIES;
+  select.innerHTML = subs.map((sub) => `<option value="${sub}">${sub}</option>`).join("");
+  if (selectedValue && subs.includes(selectedValue)) {
+    select.value = selectedValue;
+  } else {
+    select.value = subs[0] || "";
+  }
+}
+
 function openExpenseModal(category, subCategory) {
   modalTarget = { category, subCategory };
   document.getElementById("modalCategorySubtitle").textContent = category;
-  document.getElementById("modalTitle").textContent = subCategory ? `Log ${subCategory}` : `Log ${category}`;
+  document.getElementById("modalTitle").textContent = `Log ${category}`;
   document.getElementById("expenseAmountInput").value = "";
   document.getElementById("expenseNoteInput").value = "";
+
+  const weeklyBox = document.getElementById("weeklySubCategoryBox");
+  const isWeekly = category === "Weekly";
+  weeklyBox.classList.toggle("hidden", !isWeekly);
+  if (isWeekly) {
+    document.getElementById("newWeeklySubCategoryInput").value = "";
+    populateWeeklySubCategorySelect(subCategory);
+  }
+
   const modal = document.getElementById("expenseModal");
   modal.classList.remove("hidden");
   modal.classList.add("flex");
@@ -660,6 +730,62 @@ function formatAuthError(code) {
   }
 }
 
+function setLoginStatus(message, tone = "muted") {
+  const statusEl = document.getElementById("loginStatus");
+  if (!statusEl) return;
+
+  if (!message) {
+    statusEl.textContent = "";
+    statusEl.removeAttribute("data-tone");
+    statusEl.classList.add("hidden");
+    return;
+  }
+
+  statusEl.textContent = message;
+  statusEl.dataset.tone = tone;
+  statusEl.classList.remove("hidden");
+  statusEl.style.color =
+    tone === "success"
+      ? "#1f7a53"
+      : tone === "error"
+        ? "#e11d48"
+        : "var(--text-muted)";
+}
+
+async function handleForgotPassword() {
+  const emailInput = document.getElementById("loginEmailInput");
+  const errorEl = document.getElementById("loginErrorMsg");
+  const btn = document.getElementById("forgotPasswordBtn");
+  const email = (emailInput?.value || "").trim();
+
+  if (errorEl) {
+    errorEl.textContent = "";
+    errorEl.classList.add("hidden");
+  }
+
+  if (!email || !email.includes("@")) {
+    setLoginStatus("Enter your Gmail address first to reset your password.", "error");
+    emailInput?.focus();
+    return;
+  }
+
+  try {
+    if (btn) btn.disabled = true;
+    setLoginStatus("Sending password reset link...", "muted");
+    await sendPasswordResetEmail(auth, email);
+    setLoginStatus(`Reset link sent to ${email}. Check your inbox or Spam folder.`, "success");
+  } catch (err) {
+    const messages = {
+      "auth/invalid-email": "That Gmail address doesn't look valid.",
+      "auth/user-not-found": "No account found with that email.",
+      "auth/too-many-requests": "Too many attempts. Wait a bit and try again."
+    };
+    setLoginStatus(messages[err?.code] || formatAuthError(err?.code), "error");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function wireEvents() {
   // Sign In (auto-creates account if first-time email)
   document.getElementById("loginSubmitBtn").addEventListener("click", async () => {
@@ -667,6 +793,8 @@ function wireEvents() {
     const password = document.getElementById("loginPasswordInput").value;
     const err = document.getElementById("loginErrorMsg");
     const btn = document.getElementById("loginSubmitBtn");
+
+    setLoginStatus("");
 
     if (!email || !email.includes("@")) {
       err.textContent = "Please enter a valid Gmail address.";
@@ -702,6 +830,9 @@ function wireEvents() {
       btn.disabled = false;
     }
   });
+
+  document.getElementById("forgotPasswordBtn")?.addEventListener("click", handleForgotPassword);
+  document.getElementById("loginEmailInput")?.addEventListener("input", () => setLoginStatus(""));
 
   // Name Setup
   document.getElementById("saveDisplayNameBtn").addEventListener("click", () => {
@@ -740,12 +871,6 @@ function wireEvents() {
     scheduleCloudSave();
   });
 
-  document.getElementById("toggleWeeklyBtn").addEventListener("click", () => {
-    state.weeklyExpanded = !state.weeklyExpanded;
-    renderAll();
-    saveLocalState();
-  });
-
   document.getElementById("ledgerFilterSelect").addEventListener("change", () => renderLedger());
 
   // Budget tab always updates currentMonthName (with live totals, keeping keyboard open)
@@ -771,8 +896,23 @@ function wireEvents() {
     scheduleCloudSave();
   });
 
+  // Add custom Weekly sub-category inside Expense Modal
+  document.getElementById("addWeeklySubCategoryBtn").addEventListener("click", () => {
+    const inp = document.getElementById("newWeeklySubCategoryInput");
+    const name = inp.value.trim();
+    if (!name) return;
+    const exists = state.weeklySubCategories.some((s) => s.toLowerCase() === name.toLowerCase());
+    if (!exists) {
+      state.weeklySubCategories.push(name);
+      scheduleCloudSave();
+    }
+    populateWeeklySubCategorySelect(name);
+    inp.value = "";
+  });
+
   document.getElementById("themeToggleBtn").addEventListener("click", () => {
     state.theme = state.theme === "dark" ? "light" : "dark";
+    applyTheme(state.theme);
     renderAll();
     scheduleCloudSave();
   });
@@ -809,6 +949,7 @@ function wireEvents() {
     document.getElementById("loginEmailInput").value = "";
     document.getElementById("loginPasswordInput").value = "";
     document.getElementById("setupDisplayNameInput").value = "";
+    setLoginStatus("");
     renderAll();
   });
 
@@ -825,11 +966,15 @@ function wireEvents() {
     if (!amount || amount <= 0) return;
     const period = document.getElementById("expensePeriodSelect").value;
     const note = document.getElementById("expenseNoteInput").value.trim();
+    const subCategory = modalTarget.category === "Weekly"
+      ? (document.getElementById("expenseSubCategorySelect")?.value || modalTarget.subCategory || null)
+      : null;
+
     state.expenses.push({
       id: "exp_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
       month: state.selectedMonth,
       category: modalTarget.category,
-      subCategory: modalTarget.subCategory,
+      subCategory,
       amount,
       period,
       note,
