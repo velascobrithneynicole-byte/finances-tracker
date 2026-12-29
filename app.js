@@ -928,6 +928,7 @@ function wireEvents() {
         alert("Please allow notifications in your browser/device settings to enable Daily Reminders.");
         return;
       }
+      localStorage.removeItem("finances_tracker_last_reminder_date");
     }
     state.notifications = { ...(state.notifications || {}), enabled: wantsEnabled };
     scheduleCloudSave();
