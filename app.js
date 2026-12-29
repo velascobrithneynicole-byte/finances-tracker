@@ -90,6 +90,7 @@ let unsubscribeSnapshot = null;
 let syncDebounceTimer = null;
 let pendingBudgetWrite = false;
 let modalTarget = { category: "Weekly", subCategory: null };
+let reminderIntervalId = null;
 
 function loadLocalState() {
   try {
@@ -214,6 +215,7 @@ function bindFirestoreListener() {
       });
       saveLocalState();
       renderAll();
+      checkDailyReminder();
     }
     setSyncIndicator(true, "Cloud Synced");
   }, () => {
@@ -917,14 +919,26 @@ function wireEvents() {
     scheduleCloudSave();
   });
 
-  document.getElementById("reminderEnabledToggle").addEventListener("change", (e) => {
-    state.notifications = { ...(state.notifications || {}), enabled: e.target.checked };
+  document.getElementById("reminderEnabledToggle").addEventListener("change", async (e) => {
+    const wantsEnabled = e.target.checked;
+    if (wantsEnabled) {
+      const granted = await requestReminderPermission();
+      if (!granted) {
+        e.target.checked = false;
+        alert("Please allow notifications in your browser/device settings to enable Daily Reminders.");
+        return;
+      }
+    }
+    state.notifications = { ...(state.notifications || {}), enabled: wantsEnabled };
     scheduleCloudSave();
+    if (wantsEnabled) startReminderScheduler();
   });
 
   document.getElementById("reminderTimeInput").addEventListener("change", (e) => {
     state.notifications = { ...(state.notifications || {}), time: e.target.value };
+    localStorage.removeItem("finances_tracker_last_reminder_date");
     scheduleCloudSave();
+    startReminderScheduler();
   });
 
   document.getElementById("toggleHelpBtn").addEventListener("click", () => {
@@ -1012,4 +1026,59 @@ onAuthStateChanged(auth, (user) => {
   renderAll();
 });
 
+function canUseNotifications() {
+  return typeof window !== "undefined" && "Notification" in window;
+}
+
+async function requestReminderPermission() {
+  if (!canUseNotifications()) return false;
+  if (Notification.permission === "granted") return true;
+  if (Notification.permission === "denied") return false;
+  const result = await Notification.requestPermission();
+  return result === "granted";
+}
+
+function getTodayDateKey() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+async function showDailyReminderNotification() {
+  const title = "Finances Tracker Reminder";
+  const body = `Don't forget to log your ${state.selectedMonth} expenses today.`;
+
+  if (navigator.serviceWorker?.controller) {
+    const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification(title, {
+      body,
+      tag: "daily-expense-reminder"
+    });
+  } else if (canUseNotifications() && Notification.permission === "granted") {
+    new Notification(title, { body, tag: "daily-expense-reminder" });
+  }
+}
+
+function checkDailyReminder() {
+  if (!state.notifications?.enabled) return;
+  if (!canUseNotifications() || Notification.permission !== "granted") return;
+
+  const targetTime = state.notifications.time || "20:00";
+  const now = new Date();
+  const currentHHMM = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const todayKey = getTodayDateKey();
+  const lastSentKey = localStorage.getItem("finances_tracker_last_reminder_date");
+
+  if (currentHHMM === targetTime && lastSentKey !== todayKey) {
+    localStorage.setItem("finances_tracker_last_reminder_date", todayKey);
+    showDailyReminderNotification();
+  }
+}
+
+function startReminderScheduler() {
+  if (reminderIntervalId) clearInterval(reminderIntervalId);
+  checkDailyReminder();
+  reminderIntervalId = setInterval(checkDailyReminder, 30000);
+}
+
 wireEvents();
+startReminderScheduler();
