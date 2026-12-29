@@ -1046,15 +1046,20 @@ function getTodayDateKey() {
 async function showDailyReminderNotification() {
   const title = "Finances Tracker Reminder";
   const body = `Don't forget to log your ${state.selectedMonth} expenses today.`;
+  const options = { body, tag: "daily-expense-reminder" };
 
-  if (navigator.serviceWorker?.controller) {
-    const reg = await navigator.serviceWorker.ready;
-    await reg.showNotification(title, {
-      body,
-      tag: "daily-expense-reminder"
-    });
-  } else if (canUseNotifications() && Notification.permission === "granted") {
-    new Notification(title, { body, tag: "daily-expense-reminder" });
+  try {
+    if (navigator.serviceWorker?.controller) {
+      const reg = await navigator.serviceWorker.ready;
+      await reg.showNotification(title, options);
+      return;
+    }
+  } catch (err) {
+    console.warn("SW notification failed, falling back:", err);
+  }
+
+  if (canUseNotifications() && Notification.permission === "granted") {
+    new Notification(title, options);
   }
 }
 
